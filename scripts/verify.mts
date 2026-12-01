@@ -67,6 +67,53 @@ check(
   true,
 );
 
+// --- Целостность JSON: тексты правятся руками, поэтому проверяем схему ----
+
+const COLORS = ["red", "white", "blue", "yellow"];
+const issues: string[] = [];
+const filled = (v: unknown) =>
+  typeof v === "string" && v.trim().length > 0 && v === v.trim();
+
+for (let n = 1; n <= 20; n++) {
+  const s = sealByNumber(n);
+  const where = `seals.json → ${n}`;
+  for (const field of [
+    "name",
+    "color",
+    "theme",
+    "short",
+    "strength",
+    "shadow",
+    "question",
+  ] as const) {
+    if (!filled(s[field])) issues.push(`${where}: поле ${field} пустое`);
+  }
+  if (!COLORS.includes(s.color)) issues.push(`${where}: цвет «${s.color}»`);
+  if (!Array.isArray(s.keywords) || s.keywords.length < 2) {
+    issues.push(`${where}: нужно минимум 2 ключевых слова`);
+  } else if (!s.keywords.every(filled)) {
+    issues.push(`${where}: пустое ключевое слово`);
+  }
+  for (const field of ["work", "relations", "money"] as const) {
+    if (!filled(s.inLife?.[field])) issues.push(`${where}: inLife.${field}`);
+  }
+}
+
+for (let n = 1; n <= 13; n++) {
+  const t = toneByNumber(n);
+  const where = `tones.json → ${n}`;
+  for (const field of ["name", "task", "shadow", "tip"] as const) {
+    if (!filled(t[field])) issues.push(`${where}: поле ${field} пустое`);
+  }
+}
+
+const sealNames = Array.from({ length: 20 }, (_, i) => sealByNumber(i + 1).name);
+const toneNames = Array.from({ length: 13 }, (_, i) => toneByNumber(i + 1).name);
+if (new Set(sealNames).size !== 20) issues.push("seals.json: повторяются названия");
+if (new Set(toneNames).size !== 13) issues.push("tones.json: повторяются названия");
+
+check("схема JSON без ошибок", issues.join("; ") || "ок", "ок");
+
 // --- Оракул: эталонные значения dreamspell-math ---------------------------
 
 const k1 = oracle(1);
