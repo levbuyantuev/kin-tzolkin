@@ -41,15 +41,15 @@ const ORACLE_TILES: Array<{ key: keyof Oracle; role: string; hint: string }> = [
 ];
 
 function buildShareText(r: Result): string {
-  const origin =
+  const url =
     typeof window === "undefined"
       ? "https://kin-tzolkin.vercel.app"
-      : window.location.origin;
+      : window.location.href;
   return [
     `Мой кин по Цолькину: ${r.birth.kin} — ${r.birth.seal.name}, ${r.birth.tone.name} тон.`,
     r.birth.seal.short,
     `${r.yearText.headline}: ${r.yearText.task}`,
-    origin,
+    url,
   ].join("\n");
 }
 

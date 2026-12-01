@@ -69,15 +69,31 @@ npm run dev
 ## Сборка
 
 ```bash
-npm run build
+npm run build        # статика в out/ (для Vercel и любого хостинга)
 ```
 
-## Деплой на Vercel
+Сайт полностью клиентский, поэтому собирается в статику (`output: "export"`).
+Проверить сборку локально можно любым файловым сервером:
 
-1. Загрузите репозиторий на GitHub.
-2. На https://vercel.com нажмите **Add New → Project**, выберите репозиторий
-   и нажмите **Deploy**.
-3. Каждый `git push` будет автоматически обновлять сайт.
+```bash
+npx serve out
+```
+
+## Деплой
+
+**Vercel** — основной адрес https://kin-tzolkin.vercel.app. Проект подключён
+к GitHub, каждый `git push` в `main` запускает сборку автоматически.
+
+**GitHub Pages** — зеркало для сетей, где `*.vercel.app` заблокирован:
+https://levbuyantuev.github.io/kin-tzolkin/
+
+```bash
+npm run deploy:pages   # сборка с basePath /kin-tzolkin и публикация в gh-pages
+```
+
+Публикация идёт в ветку `gh-pages` (в ней лежат готовые файлы), оттуда её
+раздаёт GitHub Pages. GitHub Actions здесь не используется: у токена нет
+права `workflow`, поэтому сборка выполняется локально.
 
 ## О системах счёта
 
