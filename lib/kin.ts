@@ -1,87 +1,33 @@
-// Dreamspell (Tzolkin) kin calculation.
+// Расчёт по системе Dreamspell (Цолькин).
 //
-// Reference date: 26 July 1987 = kin 34 (Harmonic Convergence anchor used by
-// the Dreamspell system). Leap days (29 February) are excluded from the count,
-// following the Foundation for the Law of Time convention where 29 February is
-// treated as "0.0 Hunab Ku" — a day outside the 260-day cycle.
+// Опорная дата: 26 июля 1987 = кин 34. Дни 29 февраля исключаются из счёта
+// (в Dreamspell это «0.0 Hunab Ku», день вне 260-дневного цикла).
+//
+// Оракул пятой силы рассчитан по правилам Dreamspell:
+//   аналог (поддержка)  — тот же тон, печать (17 − s) mod 20;
+//   гид                 — тот же тон, печать s + смещение по тону;
+//   антипод (испытание) — кин + 130;
+//   оккульт (скрытое)   — 261 − кин.
+// Формулы сверены с эталонными значениями: кин 1 → аналог 118, антипод 131,
+// оккульт 260; кин 81 → аналог 198, антипод 211, оккульт 180.
 
-export const SEALS = [
-  "Красный Дракон",
-  "Белый Ветер",
-  "Синяя Ночь",
-  "Жёлтое Семя",
-  "Красный Змей",
-  "Белый Соединитель Миров",
-  "Синяя Рука",
-  "Жёлтая Звезда",
-  "Красная Луна",
-  "Белая Собака",
-  "Синяя Обезьяна",
-  "Жёлтый Человек",
-  "Красный Небесный Странник",
-  "Белый Маг",
-  "Синий Орёл",
-  "Жёлтый Воин",
-  "Красная Земля",
-  "Белое Зеркало",
-  "Синяя Буря",
-  "Жёлтое Солнце",
-] as const;
+import { SEALS, TONES, type Seal, type SealColor, type Tone } from "./content";
 
-// Each seal carries a short description of its sphere — where the year's task
-// plays out. Sources: Foundation for the Law of Time solar seals.
-export const SEAL_TASKS = [
-  "рождение и питание нового, быть источником",
-  "дух и общение, слушать внутренний голос",
-  "изобилие и сновидение, доверять интуиции",
-  "целенаправленное цветение, осознанность",
-  "жизненная сила и инстинкт, выживание и трансформация",
-  "равенство и возможность, отпускать отжившее",
-  "завершение и исцеление, познавать через действие",
-  "красота и искусство, утончать форму",
-  "очищение и поток, универсальная вода",
-  "сердце и преданность, любить и быть верным",
-  "магия и игра, видеть иллюзию",
-  "свободная воля и мудрость, влиять осознанно",
-  "исследование пространства, бдительность",
-  "вне времени и восприимчивость, быть проводником",
-  "видение и ум, создавать из远景",
-  "бесстрашие и интеллект, задавать вопросы",
-  "навигация и синхроничность, эволюция",
-  "бесконечность и отражение, порядок истины",
-  "самогенерация и катализ, энергия перемен",
-  "просветление и универсальный огонь, жизнь",
-] as const;
+export { SEALS, TONES };
+export type { Seal, SealColor, Tone };
 
-export const TONES = [
-  ["Магнитный", "притягивать цель, определить намерение"],
-  ["Лунный", "принять вызов и полярности, не бояться сомнений"],
-  ["Электрический", "включиться в служение, активировать связи"],
-  ["Самосозданный", "задать форму, измерить и выстроить структуру"],
-  ["Обертонный", "собрать силы, взять власть над ресурсами"],
-  ["Ритмический", "наладить баланс и равенство, организовать работу"],
-  ["Резонансный", "настроиться, вдохновиться, найти канал"],
-  ["Галактический", "жить по своим принципам, гармонизировать"],
-  ["Солнечный", "двигаться к цели, воплощать намерение"],
-  ["Планетарный", "довести до результата, проявить"],
-  ["Спектральный", "освободиться, растворить лишнее"],
-  ["Кристаллический", "объединять, сотрудничать, посвятить"],
-  ["Космический", "завершить, передать опыт, расшириться"],
-] as const;
-
-// 26 July 1987 = kin 34 in the Dreamspell count.
 const REF_MS = Date.UTC(1987, 6, 26);
 const REF_KIN = 34;
 const DAY_MS = 86_400_000;
 const CYCLE = 260;
+const WAVE = 13;
+const SEAL_COUNT = 20;
 
 function isLeapYear(y: number): boolean {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
-// Count leap days (29 February) strictly between two UTC timestamps.
-// 29 February itself is excluded from the Dreamspell count, so each such day
-// that falls inside the interval reduces the day delta by one.
+// Количество 29 февраля строго между двумя моментами: эти дни не входят в счёт.
 function leapDaysBetween(aMs: number, bMs: number): number {
   const lo = Math.min(aMs, bMs);
   const hi = Math.max(aMs, bMs);
@@ -98,43 +44,122 @@ function leapDaysBetween(aMs: number, bMs: number): number {
   return n;
 }
 
-// For Dreamspell, 29 February collapses to 28 February for kin purposes.
-function normalizeMonthDay(y: number, m: number, d: number): [number, number] {
-  if (m === 2 && d === 29) return [2, 28];
-  return [m, d];
+function normalizeMonthDay(m: number, d: number): [number, number] {
+  return m === 2 && d === 29 ? [2, 28] : [m, d];
 }
 
 export function kinOf(y: number, m: number, d: number): number {
-  const [nm, nd] = normalizeMonthDay(y, m, d);
+  const [nm, nd] = normalizeMonthDay(m, d);
   const t = Date.UTC(y, nm - 1, nd);
   let days = Math.round((t - REF_MS) / DAY_MS);
-  // Subtract leap days because they are skipped by Dreamspell.
   const leaps = leapDaysBetween(REF_MS, t);
   days -= t >= REF_MS ? leaps : -leaps;
-  return (((REF_KIN - 1 + days) % CYCLE) + CYCLE) % CYCLE + 1;
+  return ((((REF_KIN - 1 + days) % CYCLE) + CYCLE) % CYCLE) + 1;
 }
 
-export interface KinDescription {
+export function kinOnDate(date: Date): number {
+  return kinOf(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+function normKin(kin: number): number {
+  return ((((kin - 1) % CYCLE) + CYCLE) % CYCLE) + 1;
+}
+
+// Единственный кин с данной печатью (0..19) и тоном (1..13).
+function kinFromSealTone(sealIndex: number, tone: number): number {
+  for (let k = sealIndex + 1; k <= CYCLE; k += SEAL_COUNT) {
+    if ((k - 1) % WAVE === tone - 1) return k;
+  }
+  throw new Error(`Нет кина для печати ${sealIndex} и тона ${tone}`);
+}
+
+export interface KinInfo {
   kin: number;
   sealIndex: number;
   toneIndex: number;
-  sealName: string;
-  toneName: string;
-  toneTask: string;
-  sealTask: string;
+  seal: Seal;
+  tone: Tone;
+  color: SealColor;
 }
 
-export function describe(kin: number): KinDescription {
-  const sealIndex = (kin - 1) % 20;
-  const toneIndex = (kin - 1) % 13;
+export function infoOf(kin: number): KinInfo {
+  const k = normKin(kin);
+  const sealIndex = (k - 1) % SEAL_COUNT;
+  const toneIndex = (k - 1) % WAVE;
+  const seal = SEALS[sealIndex];
   return {
-    kin,
+    kin: k,
     sealIndex,
     toneIndex,
-    sealName: SEALS[sealIndex],
-    toneName: TONES[toneIndex][0],
-    toneTask: TONES[toneIndex][1],
-    sealTask: SEAL_TASKS[sealIndex],
+    seal,
+    tone: TONES[toneIndex],
+    color: seal.color,
+  };
+}
+
+export interface Oracle {
+  destiny: KinInfo;
+  analog: KinInfo;
+  guide: KinInfo;
+  antipode: KinInfo;
+  occult: KinInfo;
+}
+
+// Смещение печати для гида по (тон − 1) mod 5: 0, 12, 4, −4, 8.
+const GUIDE_OFFSET = [0, 12, 4, 16, 8];
+
+export function oracleOf(kin: number): Oracle {
+  const k = normKin(kin);
+  const sealIndex = (k - 1) % SEAL_COUNT;
+  const tone = ((k - 1) % WAVE) + 1;
+
+  const analogSeal = (((17 - sealIndex) % SEAL_COUNT) + SEAL_COUNT) % SEAL_COUNT;
+  const guideSeal =
+    (((sealIndex + GUIDE_OFFSET[(tone - 1) % 5]) % SEAL_COUNT) + SEAL_COUNT) %
+    SEAL_COUNT;
+
+  return {
+    destiny: infoOf(k),
+    analog: infoOf(kinFromSealTone(analogSeal, tone)),
+    guide: infoOf(kinFromSealTone(guideSeal, tone)),
+    antipode: infoOf(normKin(k + 130)),
+    occult: infoOf(normKin(261 - k)),
+  };
+}
+
+export interface Wave {
+  number: number;
+  sealIndex: number;
+  seal: Seal;
+  startKin: number;
+  endKin: number;
+}
+
+export function waveOf(kin: number): Wave {
+  const k = normKin(kin);
+  const number = Math.ceil(k / WAVE);
+  const sealIndex = ((number - 1) * WAVE) % SEAL_COUNT;
+  return {
+    number,
+    sealIndex,
+    seal: SEALS[sealIndex],
+    startKin: (number - 1) * WAVE + 1,
+    endKin: number * WAVE,
+  };
+}
+
+export interface CurrentWave {
+  wave: Wave;
+  todayKin: KinInfo;
+  dayInWave: number;
+}
+
+export function currentWave(today: Date = new Date()): CurrentWave {
+  const kin = kinOnDate(today);
+  return {
+    wave: waveOf(kin),
+    todayKin: infoOf(kin),
+    dayInWave: ((kin - 1) % WAVE) + 1,
   };
 }
 
@@ -147,12 +172,8 @@ export interface PersonalYear {
   isLeapBirth: boolean;
 }
 
-// A Dreamspell personal year runs from one birthday to the next. Within a
-// 52-year cycle each birthday advances the kin by 105 positions
-// (105 = 365 − 260, with leap days skipped), and after 52 years the original
-// kin repeats. We compute the kin directly from the start date of the current
-// personal year rather than accumulating 105 per year, which keeps the result
-// correct regardless of leap years in between.
+// Личный год идёт от дня рождения до следующего. Кин года — кин дня рождения
+// в начале текущего личного года. За 52 года кин возвращается к исходному.
 export function currentPersonalYear(
   birthY: number,
   birthM: number,
@@ -160,19 +181,15 @@ export function currentPersonalYear(
   today: Date = new Date(),
 ): PersonalYear {
   const isLeapBirth = birthM === 2 && birthD === 29;
-  // In a non-leap year a 29 February birthday is observed on 28 February so
-  // the personal year always starts on a valid calendar date.
-  const observedDay = isLeapBirth && !isLeapYear(today.getFullYear()) ? 28 : birthD;
+  const observedDay =
+    isLeapBirth && !isLeapYear(today.getFullYear()) ? 28 : birthD;
 
   const ty = today.getFullYear();
   const thisYearStart = new Date(ty, birthM - 1, observedDay);
-  const passed = today >= thisYearStart;
-  const startYear = passed ? ty : ty - 1;
+  const startYear = today >= thisYearStart ? ty : ty - 1;
   const endYear = startYear + 1;
 
-  // Use 28 February as the anchor date for kin when the real birthday is
-  // 29 February — consistent with kinOf()'s normalization.
-  const [anchorM, anchorD] = normalizeMonthDay(startYear, birthM, birthD);
+  const [anchorM, anchorD] = normalizeMonthDay(birthM, birthD);
 
   return {
     startYear,
