@@ -7,29 +7,32 @@
 // Запуск: npm run deploy:pages
 
 import { spawnSync } from "node:child_process";
+import ghpages from "gh-pages";
 
-function run(command, args, env = {}) {
-  const result = spawnSync(command, args, {
+function build() {
+  // basePath /kin-tzolkin нужен только для Pages: проект живёт в подпапке.
+  const result = spawnSync("npm", ["run", "build"], {
     stdio: "inherit",
     shell: true,
-    env: { ...process.env, ...env },
+    env: { ...process.env, GITHUB_PAGES: "true" },
   });
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1);
-  }
+  if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-// basePath /kin-tzolkin нужен только для Pages: проект живёт в подпапке.
-run("npm", ["run", "build"], { GITHUB_PAGES: "true" });
+function publish() {
+  return new Promise((resolve, reject) => {
+    ghpages.publish(
+      "out",
+      {
+        branch: "gh-pages",
+        nojekyll: true,
+        message: "deploy: GitHub Pages",
+      },
+      (error) => (error ? reject(error) : resolve()),
+    );
+  });
+}
 
-run("npx", [
-  "--no-install",
-  "gh-pages",
-  "-d",
-  "out",
-  "-b",
-  "gh-pages",
-  "--nojekyll",
-  "-m",
-  "deploy: GitHub Pages",
-]);
+build();
+await publish();
+console.log("\nОпубликовано: https://levbuyantuev.github.io/kin-tzolkin/");
