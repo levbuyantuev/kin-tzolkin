@@ -1,11 +1,17 @@
-﻿import {
-  kinOf,
-  infoOf,
-  oracleOf,
-  waveOf,
+﻿import { currentPersonalYear, kinOf } from "../lib/kin";
+import {
   currentWave,
-  currentPersonalYear,
-} from "../lib/kin";
+  kinInfo,
+  oracle,
+  sealByNumber,
+  toneByNumber,
+  waveDay,
+  waveKins,
+  waveNumber,
+  waveOf,
+  waveRange,
+  yearText,
+} from "../lib/oracle";
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -16,90 +22,167 @@ function check(label: string, actual: unknown, expected: unknown) {
   );
 }
 
-// Эталонные значения оракула из тестов библиотеки dreamspell-math.
-const k1 = oracleOf(1);
-check("кин 1 → аналог", k1.analog.kin, 118);
-check("кин 1 → антипод", k1.antipode.kin, 131);
-check("кин 1 → оккульт", k1.occult.kin, 260);
-check("кин 1 → гид", k1.guide.kin, 1);
+// --- Кин по датам ---------------------------------------------------------
 
-const k81 = oracleOf(81);
-check("кин 81 → аналог", k81.analog.kin, 198);
-check("кин 81 → антипод", k81.antipode.kin, 211);
-check("кин 81 → оккульт", k81.occult.kin, 180);
-check("кин 81 → гид (Красный Электрический Змей)", k81.guide.kin, 185);
-
-const k130 = oracleOf(130);
-check("кин 130 → аналог", k130.analog.kin, 169);
-check("кин 130 → антипод", k130.antipode.kin, 260);
-check("кин 130 → оккульт", k130.occult.kin, 131);
-
-// Волны: 1 → Дракон, 81 → Буря, 130 → Зеркало, 131 → Обезьяна, 260 → Звезда.
-check("волна кина 1", waveOf(1).seal.name, "Красный Дракон");
-check("волна кина 81", waveOf(81).seal.name, "Синяя Буря");
-check("волна кина 130", waveOf(130).seal.name, "Белое Зеркало");
-check("волна кина 131", waveOf(131).seal.name, "Синяя Обезьяна");
-check("волна кина 260", waveOf(260).seal.name, "Жёлтая Звезда");
-check("номер волны кина 260", waveOf(260).number, 20);
-check(
-  "волна кина 1 — диапазон",
-  `${waveOf(1).startKin}-${waveOf(1).endKin}`,
-  "1-13",
-);
-
-// Инварианты по всем 260 кинам.
-let badAnalog = 0;
-let badAntipode = 0;
-let badGuide = 0;
-let badWave = 0;
-for (let k = 1; k <= 260; k++) {
-  const o = oracleOf(k);
-  if (oracleOf(o.analog.kin).analog.kin !== k) badAnalog++;
-  if (oracleOf(o.antipode.kin).antipode.kin !== k) badAntipode++;
-  if (o.guide.tone.name !== infoOf(k).tone.name) badGuide++;
-  if (o.guide.color !== infoOf(k).color) badGuide++;
-  const w = waveOf(k);
-  if (!(w.startKin <= k && k <= w.endKin)) badWave++;
-}
-check("аналог — инволюция на 260 кинах", badAnalog, 0);
-check("антипод — инволюция на 260 кинах", badAntipode, 0);
-check("гид сохраняет тон и цвет", badGuide, 0);
-check("кин внутри своей волны", badWave, 0);
-
-// Кин по-прежнему совпадает с эталонными датами.
+check("26.07.1987 — опорная дата", kinOf(1987, 7, 26), 34);
 check("16.08.1987", kinOf(1987, 8, 16), 55);
 check("15.05.1990", kinOf(1990, 5, 15), 17);
 check("21.12.2012", kinOf(2012, 12, 21), 207);
-
-// Рождённые 29 февраля: границы личного года не должны съезжать на 1 марта.
-const leapBefore = currentPersonalYear(2000, 2, 29, new Date(2028, 0, 15));
-check("29.02.2000, начало года в невисокосном году", leapBefore.startYear, 2027);
 check(
-  "29.02.2000, дата начала года",
+  "15.05.2042 — через 52 года кин тот же",
+  kinOf(2042, 5, 15),
+  kinOf(1990, 5, 15),
+);
+check("29.02.2000 считается как 28.02", kinOf(2000, 2, 29), kinOf(2000, 2, 28));
+
+// --- Печати и тоны --------------------------------------------------------
+
+check("кин 1 — печать Дракон", kinInfo(1).seal.name, "Красный Дракон");
+check("кин 1 — тон Магнитный", kinInfo(1).tone.name, "Магнитный");
+check("кин 76 — печать 16", kinInfo(76).sealNumber, 16);
+check("кин 76 — тон 11", kinInfo(76).toneNumber, 11);
+check("кин 76 — печать Воин", kinInfo(76).seal.name, "Жёлтый Воин");
+check("кин 76 — тон Спектральный", kinInfo(76).tone.name, "Спектральный");
+check("кин 260 — Солнце", kinInfo(260).seal.name, "Жёлтое Солнце");
+check("кин 260 — Космический", kinInfo(260).tone.name, "Космический");
+
+// Названия печатей согласованы по роду: «Синяя Ночь», а не «Синий Ночь».
+const WRONG_GENDER = ["Синий Ночь", "Жёлтый Семя", "Синий Рука"];
+const allNames = Array.from({ length: 20 }, (_, i) => sealByNumber(i + 1).name);
+check(
+  "все 20 печатей имеют название",
+  allNames.every((n) => n.trim().length > 0),
+  true,
+);
+check(
+  "нет рассогласованных названий печатей",
+  allNames.some((n) => WRONG_GENDER.includes(n)),
+  false,
+);
+check(
+  "все 13 тонов имеют название",
+  Array.from({ length: 13 }, (_, i) => toneByNumber(i + 1).name).every(
+    (n) => n.trim().length > 0,
+  ),
+  true,
+);
+
+// --- Оракул: эталонные значения dreamspell-math ---------------------------
+
+const k1 = oracle(1);
+check("кин 1 → поддержка", k1.support.kin, 118);
+check("кин 1 → испытание", k1.challenge.kin, 131);
+check("кин 1 → скрытое", k1.hidden.kin, 260);
+check("кин 1 → гид", k1.guide.kin, 1);
+
+const k81 = oracle(81);
+check("кин 81 → поддержка", k81.support.kin, 198);
+check("кин 81 → испытание", k81.challenge.kin, 211);
+check("кин 81 → скрытое", k81.hidden.kin, 180);
+check("кин 81 → гид", k81.guide.kin, 185);
+
+const k130 = oracle(130);
+check("кин 130 → поддержка", k130.support.kin, 169);
+check("кин 130 → испытание", k130.challenge.kin, 260);
+check("кин 130 → скрытое", k130.hidden.kin, 131);
+
+// Пример из спецификации: кин 76.
+const k76 = oracle(76);
+check("кин 76 → поддержка", k76.support.kin, 63);
+check("кин 76 → гид", k76.guide.kin, 76);
+check("кин 76 → испытание", k76.challenge.kin, 206);
+check("кин 76 → скрытое", k76.hidden.kin, 185);
+
+// --- Инварианты оракула на всех 260 кинах --------------------------------
+
+let badSupport = 0;
+let badChallenge = 0;
+let badHidden = 0;
+let badGuide = 0;
+for (let k = 1; k <= 260; k++) {
+  const o = oracle(k);
+  if (oracle(o.support.kin).support.kin !== k) badSupport++;
+  if (oracle(o.challenge.kin).challenge.kin !== k) badChallenge++;
+  if (oracle(o.hidden.kin).hidden.kin !== k) badHidden++;
+  if (o.guide.tone.name !== o.destiny.tone.name) badGuide++;
+  if (o.guide.seal.color !== o.destiny.seal.color) badGuide++;
+  // Поддержка и испытание сохраняют тон судьбы.
+  if (o.support.tone.name !== o.destiny.tone.name) badSupport++;
+  if (o.challenge.tone.name !== o.destiny.tone.name) badChallenge++;
+}
+check("поддержка — обращение и тот же тон", badSupport, 0);
+check("испытание — обращение и тот же тон", badChallenge, 0);
+check("скрытое — обращение", badHidden, 0);
+check("гид того же тона и цвета", badGuide, 0);
+
+// --- Волны ----------------------------------------------------------------
+
+check("волна кина 76 — номер 6", waveNumber(76), 6);
+check("волна кина 76 — день 11", waveDay(76), 11);
+check("волна кина 76 — диапазон", waveRange(76).join("-"), "66-78");
+check("волна кина 76 — 13 кинов", waveKins(76).length, 13);
+check("волна кина 76 — печать", waveOf(76).seal.name, "Белый Соединитель Миров");
+check("волна кина 1 — печать Дракон", waveOf(1).seal.name, "Красный Дракон");
+check("волна кина 260 — номер 20", waveNumber(260), 20);
+check("волна кина 260 — печать Звезда", waveOf(260).seal.name, "Жёлтая Звезда");
+
+let badWave = 0;
+for (let k = 1; k <= 260; k++) {
+  const w = waveOf(k);
+  if (!(w.startKin <= k && k <= w.endKin)) badWave++;
+  if (w.day < 1 || w.day > 13) badWave++;
+  if (w.day !== k - w.startKin + 1) badWave++;
+}
+check("кин всегда внутри своей волны", badWave, 0);
+
+// --- Текст года -----------------------------------------------------------
+
+const seal17 = sealByNumber(17);
+const tone4 = toneByNumber(4);
+const yt = yearText(seal17, tone4);
+check(
+  "заголовок года",
+  yt.headline,
+  `Год «${seal17.name}» · ${tone4.name} тон`,
+);
+check("задача года заканчивается точкой", /\.$/.test(yt.task), true);
+check("сфера года перечисляет ключевые слова", yt.area.includes(seal17.keywords[0]), true);
+check("риск года начинается с подписи", yt.warning.startsWith("Риск года:"), true);
+check("вопрос года взят у печати", yt.question, seal17.question);
+
+// --- Личный год -----------------------------------------------------------
+
+const py = currentPersonalYear(1990, 5, 15, new Date(2026, 11, 1));
+check("личный год начинается в день рождения", py.startYear, 2026);
+check(
+  "даты личного года",
+  `${py.startDate.getMonth() + 1}-${py.startDate.getDate()} → ${
+    py.endDate.getMonth() + 1
+  }-${py.endDate.getDate()}`,
+  "5-15 → 5-15",
+);
+check("кин года = кин дня рождения в начале года", py.kin, kinOf(2026, 5, 15));
+
+const leapBefore = currentPersonalYear(2000, 2, 29, new Date(2028, 0, 15));
+check("29.02, начало года в невисокосном году", leapBefore.startYear, 2027);
+check(
+  "29.02, дата начала года",
   leapBefore.startDate.toLocaleDateString("ru-RU"),
   "28.02.2027",
 );
 check(
-  "29.02.2000, дата конца года",
+  "29.02, дата конца года",
   leapBefore.endDate.toLocaleDateString("ru-RU"),
   "29.02.2028",
 );
-const leapAfter = currentPersonalYear(2000, 2, 29, new Date(2028, 2, 1));
-check("29.02.2000, год начался 29 февраля", leapAfter.startYear, 2028);
-check(
-  "29.02.2000, конец года в невисокосном году",
-  leapAfter.endDate.toLocaleDateString("ru-RU"),
-  "28.02.2029",
-);
-check(
-  "кин года для 29 февраля = кин 28 февраля",
-  leapAfter.kin,
-  kinOf(2028, 2, 28),
-);
+
+// --- Текущая волна --------------------------------------------------------
 
 const now = currentWave(new Date(2026, 11, 1));
+check("волна на 01.12.2026 — номер 8", now.wave.number, 8);
+check("кин дня 01.12.2026", now.todayKin.kin, 97);
 console.log(
-  `\nТекущая волна на 01.12.2026: №${now.wave.number} «${now.wave.seal.name}», день ${now.dayInWave} из 13, кин дня ${now.todayKin.kin}`,
+  `\nТекущая волна на 01.12.2026: №${now.wave.number} «${now.wave.seal.name}», день ${now.wave.day} из 13, кин дня ${now.todayKin.kin}`,
 );
 
 console.log(

@@ -1,61 +1,79 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Card from "@/components/Card";
 import {
-  kinOf,
-  infoOf,
   currentPersonalYear,
-  oracleOf,
-  waveOf,
-  currentWave,
   formatDateRu,
+  kinOf,
+  type PersonalYear,
+} from "@/lib/kin";
+import {
+  currentWave,
+  kinInfo,
+  oracle,
+  waveKins,
+  waveOf,
+  yearText,
   type KinInfo,
   type Oracle,
-  type PersonalYear,
   type Wave,
-} from "@/lib/kin";
+  type YearText,
+} from "@/lib/oracle";
 
 interface Result {
   birth: KinInfo;
   personal: PersonalYear;
   year: KinInfo;
+  yearText: YearText;
   oracle: Oracle;
   birthWave: Wave;
-  now: { wave: Wave; todayKin: KinInfo; dayInWave: number };
+  nowWave: Wave;
+  todayKin: KinInfo;
 }
 
-const COLOR_CLASS: Record<string, string> = {
-  Красный: "red",
-  Белый: "white",
-  Синий: "blue",
-  Жёлтый: "yellow",
-};
+const ORACLE_TILES: Array<{ key: keyof Oracle; role: string; hint: string }> = [
+  { key: "destiny", role: "Судьба", hint: "кто вы по кину" },
+  { key: "support", role: "Поддержка", hint: "на что опереться" },
+  { key: "guide", role: "Гид", hint: "куда ведёт" },
+  { key: "challenge", role: "Испытание", hint: "что проверяет" },
+  { key: "hidden", role: "Скрытое", hint: "что действует незаметно" },
+];
 
-// «Волна» женского рода, поэтому цвет в этом словосочетании согласуется иначе.
-const COLOR_FEMININE: Record<string, string> = {
-  Красный: "красная",
-  Белый: "белая",
-  Синий: "синяя",
-  Жёлтый: "жёлтая",
-};
+function buildShareText(r: Result): string {
+  const origin =
+    typeof window === "undefined"
+      ? "https://kin-tzolkin.vercel.app"
+      : window.location.origin;
+  return [
+    `Мой кин по Цолькину: ${r.birth.kin} — ${r.birth.seal.name}, ${r.birth.tone.name} тон.`,
+    r.birth.seal.short,
+    `${r.yearText.headline}: ${r.yearText.task}`,
+    origin,
+  ].join("\n");
+}
 
-function OracleCell({
-  role,
-  hint,
-  info,
-}: {
-  role: string;
-  hint: string;
-  info: KinInfo;
-}) {
+function WaveStrip({ wave }: { wave: Wave }) {
   return (
-    <div className="oracle-cell">
-      <p className="oracle-role">{role}</p>
-      <p className="oracle-kin">Кин {info.kin}</p>
-      <p className="oracle-name">{info.seal.name}</p>
-      <p className="oracle-tone">{info.tone.name} тон</p>
-      <p className="oracle-hint">{hint}</p>
-    </div>
+    <ol
+      className="wave"
+      aria-label={`Волна «${wave.seal.name}», дни ${wave.startKin}–${wave.endKin}`}
+    >
+      {waveKins(wave.startKin).map((kin, index) => {
+        const day = index + 1;
+        const active = day === wave.day;
+        return (
+          <li
+            key={kin}
+            className={active ? "wave-cell is-active" : "wave-cell"}
+            aria-current={active ? "date" : undefined}
+            title={`${day}-й день волны, кин ${kin}`}
+          >
+            {kin}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -63,8 +81,7 @@ export default function Home() {
   const [date, setDate] = useState("");
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState("");
-
-  const isLeapBirth = useMemo(() => {
+  const [copied, setCopied] = useState(false);  const isLeapBirth = useMemo(() => {
     if (!date) return false;
     const [, m, d] = date.split("-").map(Number);
     return m === 2 && d === 29;
@@ -81,19 +98,49 @@ export default function Home() {
       return;
     }
     setError("");
+    setCopied(false);
 
-    const birth = infoOf(kinOf(y, m, d));
+    const birth = kinInfo(kinOf(y, m, d));
     const personal = currentPersonalYear(y, m, d, today);
+    const year = kinInfo(personal.kin);
     const now = currentWave(today);
 
     setRes({
       birth,
       personal,
-      year: infoOf(personal.kin),
-      oracle: oracleOf(birth.kin),
+      year,
+      yearText: yearText(year.seal, year.tone),
+      oracle: oracle(birth.kin),
       birthWave: waveOf(birth.kin),
-      now,
+      nowWave: now.wave,
+      todayKin: now.todayKin,
     });
+  };
+
+  const copy = async () => {
+    if (!res) return;
+    try {
+      await navigator.clipboard.writeText(buildShareText(res));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("Не удалось скопировать — выделите текст вручную.");
+    }
+  };
+
+  const share = async () => {
+    if (!res) return;
+    const text = buildShareText(res);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Календарь Цолькин", text });
+        return;
+      } catch {
+        // Пользователь отменил диалог — молча ничего не делаем.
+        return;
+      }
+    }
+    await copy();
   };
 
   return (
@@ -101,8 +148,8 @@ export default function Home() {
       <header className="hero">
         <h1>Календарь Цолькин</h1>
         <p className="subtitle">
-          Введите дату рождения, чтобы узнать свой кин по системе Dreamspell,
-          задачу текущего личного года, оракул пятой силы и волну.
+          Введите дату рождения, чтобы увидеть свой кин по системе Dreamspell,
+          задачу текущего личного года, оракул и волну.
         </p>
       </header>
 
@@ -138,137 +185,140 @@ export default function Home() {
         </p>
       )}
 
+      <p className="sr-only" role="status" aria-live="polite">
+        {copied ? "Скопировано" : ""}
+      </p>
+
       {res && (
         <section className="results">
-          <article className="card">
-            <h2>Кин рождения</h2>
-            <div className="kin-head">
-              <p className="kin-number">Кин {res.birth.kin}</p>
-              <span className={`chip chip-${COLOR_CLASS[res.birth.color]}`}>
-                {res.birth.seal.color} · {res.birth.seal.family}
-              </span>
-            </div>
-            <p className="kin-name">
+          <Card
+            title="Ваш кин"
+            color={res.birth.seal.color}
+            actions={
+              <>
+                <button type="button" className="btn" onClick={copy}>
+                  {copied ? "Скопировано" : "Скопировать"}
+                </button>
+                <button type="button" className="btn" onClick={share}>
+                  Поделиться
+                </button>
+              </>
+            }
+          >
+            <p className="kin-hero-number">Кин {res.birth.kin}</p>
+            <p className="kin-hero-name">
               {res.birth.seal.name} · {res.birth.tone.name} тон
             </p>
-
-            <dl className="seal-meta">
-              <div>
-                <dt>Сила</dt>
-                <dd>{res.birth.seal.power}</dd>
-              </div>
-              <div>
-                <dt>Действие</dt>
-                <dd>{res.birth.seal.action}</dd>
-              </div>
-              <div>
-                <dt>Сущность</dt>
-                <dd>{res.birth.seal.essence}</dd>
-              </div>
-            </dl>
-
-            <p className="seal-text">{res.birth.seal.text}</p>
-            <p className="seal-shadow">
-              <strong>Тень печати:</strong> {res.birth.seal.shadow}
+            <p className="kin-hero-short">{res.birth.seal.short}</p>
+            <p className="chips">
+              <span className="chip">{res.birth.seal.theme}</span>
+              <span className="chip">
+                печать {res.birth.sealNumber} из 20
+              </span>
+              <span className="chip">тон {res.birth.toneNumber} из 13</span>
             </p>
-            <p className="seal-question">{res.birth.seal.question}</p>
+          </Card>
 
-            <div className="tone-block">
-              <h3>Тон: {res.birth.tone.name}</h3>
-              <p>
-                <strong>Задача тона:</strong> {res.birth.tone.task}.
-              </p>
-              <p className="muted">Тень тона: {res.birth.tone.shadow}.</p>
-            </div>
-          </article>
-
-          <article className="card">
-            <h2>Задача личного года</h2>
+          <Card title="Задача года" color={res.year.seal.color}>
             <p className="period">
               {formatDateRu(res.personal.startDate)} —{" "}
               {formatDateRu(res.personal.endDate)}
             </p>
-            <div className="kin-head">
-              <p className="kin-number">Кин года {res.year.kin}</p>
-              <span className={`chip chip-${COLOR_CLASS[res.year.color]}`}>
-                {res.year.seal.color} · {res.year.seal.family}
-              </span>
+            <p className="year-headline">{res.yearText.headline}</p>
+            <p className="muted">
+              Кин года {res.year.kin} · печать {res.year.sealNumber} из 20 ·
+              тон {res.year.toneNumber} из 13
+            </p>
+
+            <div className="year-task">
+              <p className="label">Задача</p>
+              <p>{res.yearText.task}</p>
             </div>
-            <p className="kin-name">
-              {res.year.seal.name} · {res.year.tone.name} тон
-            </p>
 
-            <p className="kin-task">
-              <strong>Задача года:</strong> {res.year.tone.task}.
+            <p className="line">{res.yearText.area}</p>
+            <p className="line">
+              <strong>Совет:</strong> {res.yearText.advice}
             </p>
-            <p className="kin-task">
-              <strong>Сфера года:</strong> {res.year.seal.power} —{" "}
-              {res.year.seal.essence}.
-            </p>
-            <p className="reflection">Вопрос года: {res.year.seal.question}</p>
-          </article>
+            <p className="line line-risk">{res.yearText.warning}</p>
+            <p className="question">{res.yearText.question}</p>
+          </Card>
 
-          <article className="card">
-            <h2>Оракул пятой силы</h2>
+          <Card title="Сильные стороны и тень" color={res.birth.seal.color}>
+            <div className="cols">
+              <div className="col">
+                <h3>Как проявляется</h3>
+                <p>{res.birth.seal.strength}</p>
+              </div>
+              <div className="col">
+                <h3>Тень</h3>
+                <p className="shadow-text">{res.birth.seal.shadow}</p>
+              </div>
+            </div>
+            <p className="question">{res.birth.seal.question}</p>
+          </Card>
+
+          <Card title="В жизни" color={res.birth.seal.color}>
+            <dl className="life">
+              <div>
+                <dt>Работа</dt>
+                <dd>{res.birth.seal.inLife.work}</dd>
+              </div>
+              <div>
+                <dt>Отношения</dt>
+                <dd>{res.birth.seal.inLife.relations}</dd>
+              </div>
+              <div>
+                <dt>Деньги</dt>
+                <dd>{res.birth.seal.inLife.money}</dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card title="Оракул" color={res.birth.seal.color}>
             <p className="muted">
               Пять позиций, которые Dreamspell связывает с вашим кином.
             </p>
             <div className="oracle-grid">
-              <OracleCell
-                role="Судьба"
-                hint="кто вы по кину"
-                info={res.oracle.destiny}
-              />
-              <OracleCell
-                role="Поддержка"
-                hint="на что опереться"
-                info={res.oracle.analog}
-              />
-              <OracleCell
-                role="Гид"
-                hint="куда ведёт"
-                info={res.oracle.guide}
-              />
-              <OracleCell
-                role="Испытание"
-                hint="что проверяет"
-                info={res.oracle.antipode}
-              />
-              <OracleCell
-                role="Скрытое"
-                hint="что действует незаметно"
-                info={res.oracle.occult}
-              />
+              {ORACLE_TILES.map((tile) => {
+                const info = res.oracle[tile.key];
+                return (
+                  <div className="oracle-cell" key={tile.key}>
+                    <p className="oracle-role">{tile.role}</p>
+                    <p className="oracle-kin">Кин {info.kin}</p>
+                    <p className="oracle-name">{info.seal.name}</p>
+                    <p className="oracle-tone">{info.tone.name} тон</p>
+                    <p className="oracle-hint">{tile.hint}</p>
+                  </div>
+                );
+              })}
             </div>
-          </article>
+          </Card>
 
-          <article className="card">
-            <h2>Волна</h2>
-            <div className="wave-row">
+          <Card title="Волна" color={res.birthWave.seal.color}>
+            <div className="wave-block">
               <p className="wave-title">
                 Волна рождения — №{res.birthWave.number} из 20
               </p>
               <p className="muted">
                 «{res.birthWave.seal.name}», кины {res.birthWave.startKin}–
-                {res.birthWave.endKin},{" "}
-                {COLOR_FEMININE[res.birthWave.seal.color]} волна. Ваш кин —{" "}
-                {((res.birth.kin - res.birthWave.startKin) % 13) + 1}-й день из
-                13.
+                {res.birthWave.endKin}. Ваш день — {res.birthWave.day}-й из 13.
               </p>
+              <WaveStrip wave={res.birthWave} />
             </div>
-            <div className="wave-row">
+
+            <div className="wave-block">
               <p className="wave-title">
-                Волна сейчас — №{res.now.wave.number} из 20
+                Волна сейчас — №{res.nowWave.number} из 20
               </p>
               <p className="muted">
-                «{res.now.wave.seal.name}», кины {res.now.wave.startKin}–
-                {res.now.wave.endKin}. Сегодня{" "}
-                {res.now.dayInWave}-й день волны, кин{" "}
-                {res.now.todayKin.kin} ({res.now.todayKin.seal.name},{" "}
-                {res.now.todayKin.tone.name.toLowerCase()} тон).
+                «{res.nowWave.seal.name}», кины {res.nowWave.startKin}–
+                {res.nowWave.endKin}. Сегодня {res.nowWave.day}-й день, кин{" "}
+                {res.todayKin.kin} ({res.todayKin.seal.name},{" "}
+                {res.todayKin.tone.name.toLowerCase()} тон).
               </p>
+              <WaveStrip wave={res.nowWave} />
             </div>
-          </article>
+          </Card>
 
           <details className="why">
             <summary>Почему другой калькулятор показывает другой знак?</summary>
@@ -291,9 +341,9 @@ export default function Home() {
           </details>
 
           <p className="disclaimer">
-            Dreamspell — это эзотерическая интерпретация календаря Цолькин, а не
-            научный прогноз. Тексты печатей и тонов носят символический характер
-            и предложены для самостоятельного размышления.
+            Календарь Цолькин в системе Dreamspell — это символическая практика
+            для размышления, а не научный прогноз. Тексты печатей и тонов носят
+            символический характер.
           </p>
         </section>
       )}
