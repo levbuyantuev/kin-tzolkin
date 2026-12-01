@@ -181,11 +181,12 @@ export function currentPersonalYear(
   today: Date = new Date(),
 ): PersonalYear {
   const isLeapBirth = birthM === 2 && birthD === 29;
-  const observedDay =
-    isLeapBirth && !isLeapYear(today.getFullYear()) ? 28 : birthD;
+  // Для рождённых 29 февраля в невисокосный год день рождения «наблюдается» 28-го.
+  const dayIn = (year: number) =>
+    isLeapBirth && !isLeapYear(year) ? 28 : birthD;
 
   const ty = today.getFullYear();
-  const thisYearStart = new Date(ty, birthM - 1, observedDay);
+  const thisYearStart = new Date(ty, birthM - 1, dayIn(ty));
   const startYear = today >= thisYearStart ? ty : ty - 1;
   const endYear = startYear + 1;
 
@@ -194,8 +195,8 @@ export function currentPersonalYear(
   return {
     startYear,
     endYear,
-    startDate: new Date(startYear, birthM - 1, observedDay),
-    endDate: new Date(endYear, birthM - 1, observedDay),
+    startDate: new Date(startYear, birthM - 1, dayIn(startYear)),
+    endDate: new Date(endYear, birthM - 1, dayIn(endYear)),
     kin: kinOf(startYear, anchorM, anchorD),
     isLeapBirth,
   };

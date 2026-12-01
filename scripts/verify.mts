@@ -1,4 +1,11 @@
-﻿import { kinOf, infoOf, oracleOf, waveOf, currentWave } from "../lib/kin";
+﻿import {
+  kinOf,
+  infoOf,
+  oracleOf,
+  waveOf,
+  currentWave,
+  currentPersonalYear,
+} from "../lib/kin";
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -63,6 +70,32 @@ check("кин внутри своей волны", badWave, 0);
 check("16.08.1987", kinOf(1987, 8, 16), 55);
 check("15.05.1990", kinOf(1990, 5, 15), 17);
 check("21.12.2012", kinOf(2012, 12, 21), 207);
+
+// Рождённые 29 февраля: границы личного года не должны съезжать на 1 марта.
+const leapBefore = currentPersonalYear(2000, 2, 29, new Date(2028, 0, 15));
+check("29.02.2000, начало года в невисокосном году", leapBefore.startYear, 2027);
+check(
+  "29.02.2000, дата начала года",
+  leapBefore.startDate.toLocaleDateString("ru-RU"),
+  "28.02.2027",
+);
+check(
+  "29.02.2000, дата конца года",
+  leapBefore.endDate.toLocaleDateString("ru-RU"),
+  "29.02.2028",
+);
+const leapAfter = currentPersonalYear(2000, 2, 29, new Date(2028, 2, 1));
+check("29.02.2000, год начался 29 февраля", leapAfter.startYear, 2028);
+check(
+  "29.02.2000, конец года в невисокосном году",
+  leapAfter.endDate.toLocaleDateString("ru-RU"),
+  "28.02.2029",
+);
+check(
+  "кин года для 29 февраля = кин 28 февраля",
+  leapAfter.kin,
+  kinOf(2028, 2, 28),
+);
 
 const now = currentWave(new Date(2026, 11, 1));
 console.log(
