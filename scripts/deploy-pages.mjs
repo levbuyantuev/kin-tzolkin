@@ -7,6 +7,7 @@
 // Запуск: npm run deploy:pages
 
 import { spawnSync } from "node:child_process";
+import { copyFileSync } from "node:fs";
 import ghpages from "gh-pages";
 
 function build() {
@@ -20,6 +21,10 @@ function build() {
 }
 
 function publish() {
+  // Vercel читает vercel.json из собираемой ветки, поэтому правило
+  // «не собирать gh-pages» должно лежать и в самой ветке.
+  copyFileSync("vercel.json", "out/vercel.json");
+
   return new Promise((resolve, reject) => {
     ghpages.publish(
       "out",
